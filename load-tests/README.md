@@ -63,8 +63,8 @@ Then, from `load-tests/`, one at a time:
 - Players all connect from your machine, so a slow or busy connection affects the result.
   Turn off any VPN.
 
-## Older Artillery scripts
+## Older Artillery test
 
-`race-load-test.yml`, `setup-rooms.js`, `summarize-report.js` and `processor.js` are
-replaced by `race-load.js`. They measure open connections, not races: users pick rooms at
-random, type text that doesn't match the passage, never finish, and record no latency.
+`race-load-test.yml` is kept for reference and replaced by `race-load.js`. It measures
+open connections, not races: users pick rooms at random, type text that doesn't match the
+passage, never finish, and record no latency. Its helper scripts were removed.
