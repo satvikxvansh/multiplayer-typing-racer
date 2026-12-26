@@ -27,7 +27,7 @@
 
 Unlike traditional browser typing games that trust client-reported metrics (which are prone to client-side tampering, desynchronization, and lag exploits), **Pace independently evaluates raw keystroke streams server-side**. The server calculates true Net/Gross WPM, validates character-by-character alignment, calculates accuracy percentages, manages synchronized countdown lights, and dispatches real-time telemetry to opponents. Upon race completion, racers receive an interactive pacing chart and personalized coaching notes generated asynchronously via the **Google Gemini Flash** API.
 
-The backend is built and tested to handle high concurrency, verified with **k6** and **Artillery** load test suites sustaining **230+ concurrent WebSocket connections** across 40+ concurrent active rooms with flat **~80 MB RSS memory usage** and zero resource leaks.
+In load tests against the deployed Render instance, the server sustained **200 concurrent players in 50 simultaneous 4-player rooms**, delivering **~2,600 updates/sec** at **147 ms median latency** with **zero failed races** and 95 MB peak memory. See [Performance & Benchmarks](#-performance--benchmarks).
 
 ---
 
@@ -54,19 +54,9 @@ The backend is built and tested to handle high concurrency, verified with **k6**
 
 ---
 
-### 4. Stress Testing & Concurrency Telemetry
-> *Load test metrics demonstrating 230+ concurrent connections sustained across 40 active rooms, and flat ~80 MB RSS server memory with zero leaks.*
-
-| Concurrent Connections vs. Rooms Held | Server Memory Profile Under Load |
-|:---:|:---:|
-| ![Load Test Connections](screenshots/load-test-connections.png) | ![Load Test Memory](screenshots/load-test-memory.png) |
-| *Peak 230 concurrent WebSockets holding 40 active rooms* | *Flat 80 MB RSS and <18 MB heap under sustained load* |
-
----
-
 ## ⚡ Key Features
 
-- **Strict Server-Authoritative Engine**: Zero trust on client telemetry. Keystroke inputs are streamed over WebSockets; the backend performs index-by-index character comparisons against the source passage, computing verified WPM, accuracy, and completion status.
+- **Strict Server-Authoritative Engine**: WPM, progress, finish times, and placement are all computed on the server. Keystroke inputs are streamed over WebSockets; the backend performs index-by-index character comparisons against the source passage, computing verified WPM, accuracy, and completion status.
 - **Low-Latency Real-Time Synchronization**: Enforced WebSocket transport (`transports: ["websocket"]`) bypassing HTTP long-polling overhead for instantaneous progress broadcasts.
 - **AI-Powered Race Coach (Google Gemini Flash)**: Custom prompt engineering evaluates split metrics (first-half vs. second-half pacing, backspaces, error density, mistyped words) to deliver actionable, concise coaching tips in under 40 words.
 - **Robust Room Lifecycle & Memory Protection**:
@@ -76,7 +66,7 @@ The backend is built and tested to handle high concurrency, verified with **k6**
 - **Interactive Solo Practice Mode**: Seamless offline/solo time trial widget on the home page with live WPM and accuracy calculations before jumping into multiplayer.
 - **Modern Dark UI & "Pace-Light" Design System**: Custom amber (`#F2C14E`) starting grid indicator, high-contrast monospace typography, and smooth CSS transitions built with Tailwind CSS v4.
 - **Clerk Authentication**: Seamless guest play with optional Clerk sign-in for persistent identity and personalization.
-- **Production-Grade Load Testing Suite**: Ready-to-run k6 and Artillery test harnesses for automated benchmarking of HTTP room generation, WebSocket connection limits, and latency profiling.
+- **Load Testing Suite**: A custom Node.js harness plays complete 4-player races at increasing concurrency and reports latency percentiles, throughput, failures, and memory. A k6 script covers room creation.
 
 ---
 
@@ -168,19 +158,30 @@ stateDiagram-v2
 
 ## 📊 Performance & Benchmarks
 
-Pace includes comprehensive stress-testing suites using **k6** (HTTP throughput) and **Artillery** (WebSocket concurrency).
+A custom harness ([race-load.js](load-tests/race-load.js)) simulates complete 4-player rooms: players join, wait for the countdown, and type the passage at 60-120 WPM with typos. Load increases in stages until one fails. Latency is the time from one player sending a keystroke to an opponent receiving the update.
 
-### Load Test Highlights (Cloud Deployment on Render)
+### Deployed Server (free-tier Render instance, over the internet)
 
-| Metric | Result | Target Benchmark | Status |
-|---|---|---|:---:|
-| **Peak Concurrent WebSockets** | **230+ connections** | 200+ | ✅ Pass |
-| **Simultaneous Active Rooms** | **40 rooms (4 racers each)** | 35+ | ✅ Pass |
-| **Room Creation Throughput** | **120 VUs @ <450ms p95** | <800ms | ✅ Pass |
-| **Keystroke Broadcast Latency** | **~258ms p95 (Cloud) / <5ms (Local)** | <300ms | ✅ Pass |
-| **Server RSS Memory Under Load** | **~80 MB (Flat, leak-free)** | <120 MB | ✅ Pass |
-| **Server Heap Used Under Load** | **15 – 18 MB** | <30 MB | ✅ Pass |
-| **Connection Drop Rate** | **0.00%** | <1.0% | ✅ Pass |
+| Players | Rooms | Updates sent/sec | p50 | p95 | p99 | Peak RSS | Failed races |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 40 | 10 | 519 | 127 ms | 224 ms | 270 ms | 77 MB | 0 of 10 |
+| 100 | 25 | 1,277 | 126 ms | 190 ms | 216 ms | 84 MB | 0 of 27 |
+| **200** | **50** | **2,605** | **147 ms** | **265 ms** | **374 ms** | **95 MB** | **0 of 54** |
+| 300 | 75 | 3,244 | 223 ms | 516 ms | 806 ms | 100 MB | 1 of 71 |
+
+A stage passes if p99 is under 1000 ms, no race fails, and no update is lost. The 300-player stage failed on one connection error. With a single player typing, median latency was 128 ms, so most of the delay at 200 players is probably network distance.
+
+### Local (server and load generator on one laptop, Ryzen 5 3550H)
+
+| Players | Updates sent/sec | p50 | p99 | Server CPU (one core) | Failed races |
+|---:|---:|---:|---:|---:|---:|
+| 400 | 6,895 | 3 ms | 9 ms | 56% | 0 of 22 |
+| 600 | 8,883 | 4 ms | 13 ms | 66% | 0 of 95 |
+| 800 | 13,400 | 12 ms | 105 ms | 90% | 0 of 72 |
+
+The local goal is p99 under 100 ms, which 800 players narrowly missed.
+
+Figures come from single runs in December 2026, measured for 15-25 seconds per stage. Deployed races stop one key before the end to avoid real AI calls. See [load-tests/README.md](load-tests/README.md) for the method and how to reproduce them.
 
 ### Key Reliability Fixes Implemented:
 1. **Socket.IO Parser Recursion Elimination**: Emitting raw Node.js room objects caused `socket.io-parser` to recursively traverse circular `Timeout._idlePrev` linked lists, triggering `RangeError: Maximum call stack size exceeded`. Solved by introducing `getPublicRoomState()` and custom `.toJSON()` serialization.
@@ -208,7 +209,7 @@ Pace includes comprehensive stress-testing suites using **k6** (HTTP throughput)
 - **Testing**: Node.js Built-in Test Runner (`node --test`)
 
 ### Testing & Infrastructure
-- **Load & Stress Testing**: [k6](https://k6.io/) & [Artillery](https://www.artillery.io/)
+- **Load Testing**: Custom Node.js harness (socket.io-client) & [k6](https://k6.io/); earlier tests used [Artillery](https://www.artillery.io/)
 - **Deployment**: [Render](https://render.com/)
 
 ---
@@ -244,17 +245,18 @@ multiplayer-typing-racer/
 │   │   ├── raceEngine.js             # Countdown, sampling, & race finish logic
 │   │   ├── rooms.js                  # Room state, serialization, & cleanup timers
 │   │   └── validation.js             # Server-authoritative WPM & character alignment
-│   ├── test/                         # Native Node.js Test Suite (17 tests)
+│   ├── test/                         # Native Node.js Test Suite (18 tests)
 │   │   ├── lifecycle.test.js         # Room lifecycle, timer sweeps, disconnects
 │   │   └── validation.test.js        # Typo tolerance, WPM math, desync guards
 │   └── package.json
 │
 ├── load-tests/                       # Performance & Concurrency Harness
+│   ├── start-server.js               # Runs the server with AI stubbed & CPU/memory metrics
+│   ├── race-load.js                  # Full 4-player races at increasing concurrency
+│   ├── latency-probe.js              # Broadcast latency with no other load
 │   ├── room-creation-load.js         # k6 staged VU ramp-up script (POST /api/rooms)
-│   ├── race-load-test.yml            # Artillery 4-player WebSocket race scenario
-│   ├── latency-probe.js              # Multi-socket broadcast latency probe
 │   ├── poll-memory.js                # Continuous RSS & heap memory monitoring
-│   └── setup-rooms.js                # High-throughput batch room provisioner
+│   └── race-load-test.yml            # Earlier Artillery scenario, replaced by race-load.js
 │
 └── screenshots/                      # Architecture & UI Screenshots
 ```
@@ -322,26 +324,31 @@ The server uses Node.js's native test runner (`node --test`), requiring zero ext
 cd server
 npm test
 ```
-*Executes 17 comprehensive test cases covering:*
+*Executes 18 test cases covering:*
 - Room creation and unique ID generation
 - Empty room garbage collection timeouts
 - 3-second countdown initialization and aborts on player disconnect
 - Active race timeout backstops and cleanup delays
+- Forged client timestamps, which must not change finish times or placement
 - Character-by-character alignment, mistake resilience, and net WPM accuracy
 
 ### Load & Stress Tests
-To benchmark the server under heavy concurrency:
-
 ```bash
-# 1. Run the k6 HTTP room creation benchmark
-k6 run load-tests/room-creation-load.js
+# Install the server's dependencies first (see Getting Started)
+cd load-tests
+npm install
 
-# 2. Run the WebSocket latency probe
-node load-tests/latency-probe.js
+# Terminal 1: the server with AI calls stubbed
+npm run server
 
-# 3. Monitor server memory in real-time
-node load-tests/poll-memory.js
+# Terminal 2: one at a time
+npm run smoke   # quick check
+npm run probe   # latency with no other load
+npm run races   # find the maximum concurrent players
+npm run soak    # memory over 5 minutes
 ```
+
+To test a deployed server, see [load-tests/README.md](load-tests/README.md).
 
 ---
 
@@ -375,6 +382,8 @@ node load-tests/poll-memory.js
 ## 🔒 Security & Anti-Cheat Architecture
 
 - **No Client Trust**: The frontend does not calculate or submit its own WPM or progress percentage. The server compares `typedText` character-by-character against the canonical passage.
+- **Server-Side Finish Times**: Finish times and placement use the server clock, so a forged client timestamp has no effect.
+- **Known Limitation**: The server does not yet reject impossible typing speeds, so a script could submit the whole passage at once.
 - **WebSocket Transport Locking**: Enforcing native WebSocket transports mitigates sticky-session and CORS-polling vulnerabilities.
 - **Protected Telemetry Endpoints**: Memory inspection routes (`/debug/memory`) require authentication via `DEBUG_KEY` query parameters.
 - **Race Backstop Safeguard**: A strict 120-second timer prevents abandoned games from indefinitely tying up memory or socket connections.
