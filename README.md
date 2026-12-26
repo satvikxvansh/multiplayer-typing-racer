@@ -27,7 +27,7 @@
 
 Unlike traditional browser typing games that trust client-reported metrics (which are prone to client-side tampering, desynchronization, and lag exploits), **Pace independently evaluates raw keystroke streams server-side**. The server calculates true Net/Gross WPM, validates character-by-character alignment, calculates accuracy percentages, manages synchronized countdown lights, and dispatches real-time telemetry to opponents. Upon race completion, racers receive an interactive pacing chart and personalized coaching notes generated asynchronously via the **Google Gemini Flash** API.
 
-In load tests against the deployed Render instance, the server sustained **200 concurrent players in 50 simultaneous 4-player rooms**, delivering **~2,600 updates/sec** at **147 ms median latency** with **zero failed races** and 95 MB peak memory. See [Performance & Benchmarks](#-performance--benchmarks).
+In load tests against the deployed Render instance, the server sustained **200 concurrent players in 50 simultaneous 4-player rooms**, delivering **~2,600 updates/sec** at **141 ms median latency** with **zero failed races** across five runs and 98 MB peak memory. See [Performance & Benchmarks](#-performance--benchmarks).
 
 ---
 
@@ -164,12 +164,15 @@ A custom harness ([race-load.js](load-tests/race-load.js)) simulates complete 4-
 
 | Players | Rooms | Updates sent/sec | p50 | p95 | p99 | Peak RSS | Failed races |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 40 | 10 | 519 | 127 ms | 224 ms | 270 ms | 77 MB | 0 of 10 |
-| 100 | 25 | 1,277 | 126 ms | 190 ms | 216 ms | 84 MB | 0 of 27 |
-| **200** | **50** | **2,605** | **147 ms** | **265 ms** | **374 ms** | **95 MB** | **0 of 54** |
-| 300 | 75 | 3,244 | 223 ms | 516 ms | 806 ms | 100 MB | 1 of 71 |
+| 40 | 10 | 528 | 127 ms | 224 ms | 268 ms | 88 MB | 0 of 50 |
+| 100 | 25 | 1,316 | 128 ms | 190 ms | 223 ms | 92 MB | 0 of 135 |
+| **200** | **50** | **2,577** | **141 ms** | **265 ms** | **422 ms** | **98 MB** | **0 of 266** |
+| 300 | 75 | 3,244 | 223 ms | 534 ms | 806 ms | 100 MB | 1 of 347 |
+| 400 | 100 | 4,115 | 551 ms | 1,471 ms | 2,210 ms | 104 MB | 0 of 263 |
 
-A stage passes if p99 is under 1000 ms, no race fails, and no update is lost. The 300-player stage failed on one connection error. With a single player typing, median latency was 128 ms, so most of the delay at 200 players is probably network distance.
+Each figure is the median of five runs (three for 400 players, since a run stops at its first failed stage). Failed races are totals.
+
+A stage passes if p99 is under 1000 ms, no race fails, and no update is lost. 200 players passed all five runs. 300 passed three of five: one run had a connection error and another had a p99 of 1,042 ms. 400 never passed, because p99 was always above 1,400 ms. With a single player typing, median latency was 128 ms, so most of the delay at 200 players is probably network distance.
 
 ### Local (server and load generator on one laptop, Ryzen 5 3550H)
 
@@ -181,7 +184,7 @@ A stage passes if p99 is under 1000 ms, no race fails, and no update is lost. Th
 
 The local goal is p99 under 100 ms, which 800 players narrowly missed.
 
-Figures come from single runs in December 2026, measured for 15-25 seconds per stage. Deployed races stop one key before the end to avoid real AI calls. See [load-tests/README.md](load-tests/README.md) for the method and how to reproduce them.
+All runs are from December 2026, measured for 15-25 seconds per stage. Local figures come from single runs. Deployed races stop one key before the end to avoid real AI calls. See [load-tests/README.md](load-tests/README.md) for the method and how to reproduce them.
 
 ### Key Reliability Fixes Implemented:
 1. **Socket.IO Parser Recursion Elimination**: Emitting raw Node.js room objects caused `socket.io-parser` to recursively traverse circular `Timeout._idlePrev` linked lists, triggering `RangeError: Maximum call stack size exceeded`. Solved by introducing `getPublicRoomState()` and custom `.toJSON()` serialization.
