@@ -86,7 +86,7 @@ export function handleSummary(data) {
 ======================================================================
 • Total Requests Executed : ${reqs.toLocaleString()}
 • Successful Rooms Created : ${totalRooms.toLocaleString()}
-• Peak Throughput          : ${rate} req/sec
+• Average Throughput       : ${rate} req/sec
 • Success / Completion Rate: ${successRate}% (${failRate}% error rate)
 • Latency Percentiles:
     - Median (p50)         : ${p50} ms

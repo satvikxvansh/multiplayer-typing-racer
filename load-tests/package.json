@@ -1,0 +1,17 @@
+{
+  "name": "load-tests",
+  "private": true,
+  "scripts": {
+    "server": "node start-server.js",
+    "probe": "node latency-probe.js",
+    "smoke": "node race-load.js --stages 5 --ramp 3 --hold 20",
+    "races": "node race-load.js --stages 50,100,150,200 --ramp 5 --hold 20",
+    "soak": "node race-load.js --stages 50 --ramp 5 --hold 300",
+    "cloud:probe": "node latency-probe.js https://multiplayer-typing-racer-lzk4.onrender.com",
+    "cloud:smoke": "node race-load.js --url https://multiplayer-typing-racer-lzk4.onrender.com --allow-remote --slo 1000 --stages 2 --ramp 3 --hold 25",
+    "cloud:races": "node race-load.js --url https://multiplayer-typing-racer-lzk4.onrender.com --allow-remote --slo 1000 --stages 10,25,50,75,100 --ramp 10 --hold 25"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.8.3"
+  }
+}

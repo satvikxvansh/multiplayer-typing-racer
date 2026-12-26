@@ -46,3 +46,4 @@ next-env.d.ts
 report.json
 rooms.csv
 memory-samples.json
+load-tests/results/

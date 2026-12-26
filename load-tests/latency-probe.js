@@ -8,7 +8,7 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
   process.loadEnvFile(envPath);
 }
 
-const BASE_URL = process.env.BASE_URL || "http://localhost:5000";
+const BASE_URL = process.argv[2] || process.env.BASE_URL || "http://localhost:5000";
 const MAX_SAMPLES = 60;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const withTimeout = (p, ms, label) =>
@@ -48,7 +48,7 @@ async function main() {
     const n = Math.min(MAX_SAMPLES, passage.length - 1);
 
     for (let i = 1; i <= n; i++) {
-      const t = Date.now();
+      const t = performance.now();
       const got = new Promise((resolve) => {
         const h = ({ socketId }) => {
           if (socketId === a.id) {
@@ -62,12 +62,12 @@ async function main() {
       a.emit("typing_progress", {
         roomId,
         typedText: passage.slice(0, i),
-        timestamp: t,
+        timestamp: Date.now(),
       });
 
       try {
         await withTimeout(got, 5000, "timeout");
-        latencies.push(Date.now() - t);
+        latencies.push(performance.now() - t);
       } catch {
         console.log(`sample ${i} dropped`);
       }
@@ -86,10 +86,10 @@ async function main() {
     console.log(
       `\n--- Latency Results ---\n` +
       `samples=${latencies.length}/${n}  ` +
-      `min=${latencies[0]}ms  ` +
-      `median=${pct(0.5)}ms  ` +
-      `p95=${pct(0.95)}ms  ` +
-      `max=${latencies[latencies.length - 1]}ms`
+      `min=${latencies[0].toFixed(1)}ms  ` +
+      `median=${pct(0.5).toFixed(1)}ms  ` +
+      `p95=${pct(0.95).toFixed(1)}ms  ` +
+      `max=${latencies[latencies.length - 1].toFixed(1)}ms`
     );
   } finally {
     sockets.forEach((s) => s.disconnect());
