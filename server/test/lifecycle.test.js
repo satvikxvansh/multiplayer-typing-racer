@@ -297,5 +297,42 @@ describe("Room Lifecycle & Timer Cleanup", () => {
     assert.equal(room.cleanupTimeout, null, "cleanupTimeout should be cleared");
     assert.equal(rooms.has(roomId), false);
   });
-});
 
+  test("A forged client timestamp cannot change finish time or placement", (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+    t.mock.method(globalThis, "fetch", async () => ({ json: async () => ({}) })); // no real AI calls
+    t.mock.method(console, "error", () => {}); // the empty AI reply above logs an error
+
+    const initSocket = require("../socket");
+    const io = createMockIo();
+    let connect;
+    io.on = (event, handler) => (connect = handler);
+    initSocket(io);
+
+    const roomId = createRoom();
+    const [cheater, honest] = ["cheater", "honest"].map((id) => {
+      const handlers = {};
+      connect({
+        ...createMockSocket(id),
+        on: (event, handler) => (handlers[event] = handler),
+        to: () => ({ emit() {} }),
+      });
+      addRacerToRoom(roomId, id);
+      return handlers;
+    });
+    startRace(io, roomId);
+    const { passage } = getRoom(roomId);
+
+    t.mock.timers.setTime(1_010_000);
+    honest.typing_progress({ roomId, typedText: passage, timestamp: 1_010_000 });
+    t.mock.timers.setTime(1_020_000);
+    cheater.typing_progress({ roomId, typedText: passage, timestamp: 1 });
+
+    const { results } = io.events.find((e) => e.event === "race_finished").data;
+    assert.deepEqual(results.map((r) => r.socketId), ["honest", "cheater"]);
+    assert.deepEqual(results.map((r) => r.finishTimeMs), [1_010_000, 1_020_000]);
+
+    const finishes = io.events.filter((e) => e.event === "player_finished").map((e) => e.data.finishTimeMs);
+    assert.deepEqual(finishes, [1_010_000, 1_020_000]);
+  });
+});

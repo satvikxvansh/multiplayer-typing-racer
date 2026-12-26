@@ -143,7 +143,7 @@ function initSocket(io) {
 
     socket.on("typing_progress", (payload) => {
       try {
-        const { roomId, typedText, timestamp } = payload ?? {};
+        const { roomId, typedText } = payload ?? {};
         if (typeof roomId !== "string" || typeof typedText !== "string") return;
 
         const room = getRoom(roomId);
@@ -176,12 +176,12 @@ function initSocket(io) {
 
         if (isFinished) {
           racer.finished = true;
-          racer.finishTimeMs = timestamp;
+          racer.finishTimeMs = Date.now(); // server clock: a client timestamp could be forged
           racer.mistypedWords = getMistypedWords(typedText, room.passage);
 
           io.to(roomId).emit("player_finished", {
             socketId: socket.id,
-            finishTimeMs: timestamp,
+            finishTimeMs: racer.finishTimeMs,
             placement: room.racers.filter((r) => r.finished).length,
           });
 
